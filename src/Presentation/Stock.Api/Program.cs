@@ -148,4 +148,4 @@ app.MapControllers();
 app.MapHealthChecks("/readyz");
 app.MapGet("/healthz", () => Results.Ok(new { status = "ok" }));
 
-app.Run();
+await app.RunAsync();
