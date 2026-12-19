@@ -21,6 +21,7 @@ public sealed class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<Ex
                 DomainErrorCode.Forbidden => StatusCodes.Status403Forbidden,
                 DomainErrorCode.Conflict => StatusCodes.Status409Conflict,
                 DomainErrorCode.InvalidTransition => StatusCodes.Status409Conflict,
+                DomainErrorCode.Unavailable => StatusCodes.Status503ServiceUnavailable,
                 _ => StatusCodes.Status500InternalServerError,
             };
             context.Response.StatusCode = status;
@@ -28,7 +29,7 @@ public sealed class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<Ex
             {
                 error = ex.Message,
                 request_id = context.Response.Headers["X-Request-ID"].ToString(),
-            });
+            }, context.RequestAborted);
         }
         catch (Exception ex)
         {
@@ -38,7 +39,7 @@ public sealed class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<Ex
             {
                 error = "Internal server error",
                 request_id = context.Response.Headers["X-Request-ID"].ToString(),
-            });
+            }, context.RequestAborted);
         }
     }
 }

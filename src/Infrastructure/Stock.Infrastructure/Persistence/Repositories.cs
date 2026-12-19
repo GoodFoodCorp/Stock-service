@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using Stock.Domain.Entities;
+using Stock.Domain.Errors;
 using Stock.Domain.Repositories;
 
 namespace Stock.Infrastructure.Persistence;
@@ -10,6 +12,12 @@ public sealed class StockItemRepository(StockDbContext db) : IStockItemRepositor
         db.StockItems.Include(i => i.Movements)
             .FirstOrDefaultAsync(i => i.Id == id, ct);
 
+    public async Task<IReadOnlyList<StockItem>> GetByIdsAsync(IEnumerable<Guid> ids, CancellationToken ct = default)
+    {
+        var idList = ids.Distinct().ToList();
+        return await db.StockItems.Where(i => idList.Contains(i.Id)).ToListAsync(ct);
+    }
+
     public async Task<IReadOnlyList<StockItem>> ListByTenantAsync(Guid tenantId, CancellationToken ct = default) =>
         await db.StockItems
             .Where(i => i.TenantId == tenantId)
@@ -18,6 +26,14 @@ public sealed class StockItemRepository(StockDbContext db) : IStockItemRepositor
 
     public async Task AddAsync(StockItem item, CancellationToken ct = default) =>
         await db.StockItems.AddAsync(item, ct);
+
+    public void Remove(StockItem item) => db.StockItems.Remove(item);
+
+    public Task<bool> NameExistsAsync(Guid tenantId, string name, Guid excludingId, CancellationToken ct = default)
+    {
+        var trimmed = name.Trim();
+        return db.StockItems.AnyAsync(i => i.TenantId == tenantId && i.Id != excludingId && i.Name == trimmed, ct);
+    }
 
     public Task AddMovementAsync(StockMovement movement, CancellationToken ct = default)
     {
@@ -49,11 +65,40 @@ public sealed class ReplenishmentRequestRepository(StockDbContext db) : IRepleni
         db.ReplenishmentRequests.AnyAsync(
             r => r.StockItemId == stockItemId && r.Status == ReplenishmentStatus.Pending, ct);
 
+    public Task<bool> AnyForItemAsync(Guid stockItemId, CancellationToken ct = default) =>
+        db.ReplenishmentRequests.AnyAsync(r => r.StockItemId == stockItemId, ct);
+
     public async Task AddAsync(ReplenishmentRequest request, CancellationToken ct = default) =>
         await db.ReplenishmentRequests.AddAsync(request, ct);
 }
 
+public sealed class OrderConsumptionRepository(StockDbContext db) : IOrderConsumptionRepository
+{
+    public Task<OrderConsumption?> GetByOrderIdAsync(Guid orderId, CancellationToken ct = default) =>
+        db.OrderConsumptions.FirstOrDefaultAsync(c => c.OrderId == orderId, ct);
+
+    public Task<bool> AnyForStockItemAsync(Guid stockItemId, CancellationToken ct = default) =>
+        db.OrderConsumptions.AnyAsync(c => c.Lines.Any(l => l.StockItemId == stockItemId), ct);
+
+    public async Task AddAsync(OrderConsumption consumption, CancellationToken ct = default) =>
+        await db.OrderConsumptions.AddAsync(consumption, ct);
+}
+
 public sealed class UnitOfWork(StockDbContext db) : IUnitOfWork
 {
-    public Task SaveChangesAsync(CancellationToken ct = default) => db.SaveChangesAsync(ct);
+    public async Task SaveChangesAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw DomainException.Conflict("The stock was modified concurrently, please retry.");
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            throw DomainException.Conflict("A concurrent request is already processing this resource, please retry.");
+        }
+    }
 }

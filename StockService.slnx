@@ -12,6 +12,7 @@
     </Folder>
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Stock.Api.Tests/Stock.Api.Tests.csproj" />
     <Project Path="tests/Stock.Application.Tests/Stock.Application.Tests.csproj" />
     <Project Path="tests/Stock.Domain.Tests/Stock.Domain.Tests.csproj" />
   </Folder>
