@@ -29,7 +29,7 @@ public sealed class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<Ex
             {
                 error = ex.Message,
                 request_id = context.Response.Headers["X-Request-ID"].ToString(),
-            });
+            }, context.RequestAborted);
         }
         catch (Exception ex)
         {
@@ -39,7 +39,7 @@ public sealed class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<Ex
             {
                 error = "Internal server error",
                 request_id = context.Response.Headers["X-Request-ID"].ToString(),
-            });
+            }, context.RequestAborted);
         }
     }
 }
