@@ -15,6 +15,37 @@ public sealed class StockItem
 
     public StockItem(Guid tenantId, string name, string unit, decimal quantityOnHand, decimal thresholdMin, decimal thresholdMax)
     {
+        Validate(name, unit, quantityOnHand, thresholdMin, thresholdMax);
+
+        Id = Guid.NewGuid();
+        TenantId = tenantId;
+        Name = name.Trim();
+        Unit = unit.Trim();
+        QuantityOnHand = quantityOnHand;
+        ThresholdMin = thresholdMin;
+        ThresholdMax = thresholdMax;
+        UpdatedAt = DateTimeOffset.UtcNow;
+    }
+
+    /// <summary>
+    /// Rewrites the descriptive fields and the on-hand quantity. Callers must
+    /// only change name, unit or quantity while nothing references the item
+    /// (no recipe, no history): quantity changes otherwise go through movements.
+    /// </summary>
+    public void Update(string name, string unit, decimal quantityOnHand, decimal thresholdMin, decimal thresholdMax)
+    {
+        Validate(name, unit, quantityOnHand, thresholdMin, thresholdMax);
+
+        Name = name.Trim();
+        Unit = unit.Trim();
+        QuantityOnHand = quantityOnHand;
+        ThresholdMin = thresholdMin;
+        ThresholdMax = thresholdMax;
+        UpdatedAt = DateTimeOffset.UtcNow;
+    }
+
+    private static void Validate(string name, string unit, decimal quantityOnHand, decimal thresholdMin, decimal thresholdMax)
+    {
         if (string.IsNullOrWhiteSpace(name))
         {
             throw DomainException.Validation("Stock item name is required.");
@@ -34,15 +65,6 @@ public sealed class StockItem
         {
             throw DomainException.Validation("ThresholdMax must be greater than ThresholdMin.");
         }
-
-        Id = Guid.NewGuid();
-        TenantId = tenantId;
-        Name = name.Trim();
-        Unit = unit.Trim();
-        QuantityOnHand = quantityOnHand;
-        ThresholdMin = thresholdMin;
-        ThresholdMax = thresholdMax;
-        UpdatedAt = DateTimeOffset.UtcNow;
     }
 
     public Guid Id { get; private set; }
@@ -135,6 +157,43 @@ public sealed class StockItem
 
         return ApplyMovement(MovementType.In, request.QuantityRequested, "Replenishment received", receivedBy).Movement;
     }
+
+    /// <summary>
+    /// Consumes stock for a confirmed order. Unlike an OUT movement it never fails
+    /// on insufficient stock: it removes what is available (clamped at zero) and
+    /// records the unserved quantity as a shortfall on the movement.
+    /// </summary>
+    public OrderConsumeResult ConsumeForOrder(decimal quantity, Guid orderId, string createdBy)
+    {
+        if (quantity <= 0)
+        {
+            throw DomainException.Validation("Consumed quantity must be greater than zero.");
+        }
+
+        var removed = Math.Min(quantity, QuantityOnHand);
+        var shortfall = quantity - removed;
+
+        QuantityOnHand -= removed;
+        UpdatedAt = DateTimeOffset.UtcNow;
+
+        var movement = new StockMovement(Id, MovementType.Out, removed, $"Order {orderId}", createdBy, shortfall);
+        _movements.Add(movement);
+
+        ReplenishmentRequest? suggestion = null;
+        if (IsBelowMinimum)
+        {
+            suggestion = new ReplenishmentRequest(
+                TenantId, Id, ThresholdMax - QuantityOnHand, createdBy, isAutomatic: true);
+        }
+
+        return new OrderConsumeResult(movement, suggestion, removed, shortfall);
+    }
+
+    /// <summary>Puts back the quantity actually consumed by a cancelled order.</summary>
+    public StockMovement RestoreFromOrder(decimal quantity, Guid orderId, string createdBy) =>
+        ApplyMovement(MovementType.In, quantity, $"Order {orderId} cancelled", createdBy).Movement;
 }
 
 public sealed record MovementResult(StockMovement Movement, ReplenishmentRequest? AutoReplenishment);
+
+public sealed record OrderConsumeResult(StockMovement Movement, ReplenishmentRequest? AutoReplenishment, decimal Removed, decimal Shortfall);
