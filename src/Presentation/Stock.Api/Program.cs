@@ -149,3 +149,6 @@ app.MapHealthChecks("/readyz");
 app.MapGet("/healthz", () => Results.Ok(new { status = "ok" }));
 
 await app.RunAsync();
+
+// Makes the entry point visible to WebApplicationFactory in the integration tests.
+public partial class Program;
