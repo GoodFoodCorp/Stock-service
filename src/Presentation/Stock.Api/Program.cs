@@ -2,7 +2,7 @@ using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
-using Microsoft.OpenApi.Models;
+using Microsoft.OpenApi;
 using Serilog;
 using Serilog.Formatting.Compact;
 using Stock.Api.Middleware;
@@ -95,15 +95,10 @@ builder.Services.AddSwaggerGen(c =>
         Scheme = "bearer",
         BearerFormat = "JWT",
     });
-    c.AddSecurityRequirement(new OpenApiSecurityRequirement
+    // Swashbuckle 10 / Microsoft.OpenApi 2: the requirement references the scheme of the document.
+    c.AddSecurityRequirement(document => new OpenApiSecurityRequirement
     {
-        {
-            new OpenApiSecurityScheme
-            {
-                Reference = new OpenApiReference { Type = ReferenceType.SecurityScheme, Id = "Bearer" },
-            },
-            Array.Empty<string>()
-        },
+        [new OpenApiSecuritySchemeReference("Bearer", document)] = [],
     });
 });
 

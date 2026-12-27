@@ -1,6 +1,8 @@
 using FluentAssertions;
 using Microsoft.Extensions.Configuration;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 using Stock.Application.Stocks;
 using Stock.Domain.Repositories;
 using Stock.Infrastructure.Clients;
@@ -38,6 +40,20 @@ public class DependencyInjectionTests
         scope.ServiceProvider.GetRequiredService<IOrderConsumptionRepository>().Should().BeOfType<OrderConsumptionRepository>();
         scope.ServiceProvider.GetRequiredService<IUnitOfWork>().Should().BeOfType<UnitOfWork>();
         scope.ServiceProvider.GetRequiredService<IRecipeUsageClient>().Should().BeOfType<MenuRecipeUsageClient>();
+    }
+
+    [Fact]
+    public void The_database_connection_never_probes_gss_encryption()
+    {
+        using var provider = new ServiceCollection().AddInfrastructure(Config(new()
+        {
+            ["ConnectionStrings:StockDb"] = "Host=localhost;Database=x;Username=u;Password=p",
+        })).BuildServiceProvider();
+        using var scope = provider.CreateScope();
+
+        var connectionString = scope.ServiceProvider.GetRequiredService<StockDbContext>().Database.GetConnectionString();
+
+        new NpgsqlConnectionStringBuilder(connectionString).GssEncryptionMode.Should().Be(GssEncryptionMode.Disable);
     }
 
     [Fact]
