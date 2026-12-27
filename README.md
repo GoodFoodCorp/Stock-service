@@ -1,11 +1,11 @@
 # Stock Service
 
-Microservice **.NET 8** de gestion des **stocks** et du **réapprovisionnement**
+Microservice **.NET 10** de gestion des **stocks** et du **réapprovisionnement**
 des restaurants franchisés.
 
 | | |
 |---|---|
-| **Langage / techno** | C# / .NET 8, MediatR (CQRS), EF Core, FluentValidation, Serilog, Swashbuckle |
+| **Langage / techno** | C# / .NET 10, MediatR (CQRS), EF Core, FluentValidation, Serilog, Swashbuckle |
 | **Base de données** | PostgreSQL (port hôte `5434`) |
 | **Port HTTP** | `8083` |
 | **Documentation API** | http://localhost:8083/docs |
@@ -171,5 +171,5 @@ pénurie partielle, annulation avant consommation) et l'isolation multi-tenant.
 
 - Le mapping DTO est fait à la main (extensions `ToDto()`) plutôt qu'avec
   AutoMapper/Mapster : moins de réflexion, plus lisible pour ce POC.
-- L'image Docker pèse ~182 Mo (base `aspnet:8.0-alpine`), au-dessus de la cible
+- L'image Docker pèse ~209 Mo (base `aspnet:10.0-alpine`), au-dessus de la cible
   de 150 Mo — c'est un plancher difficilement réductible en .NET.

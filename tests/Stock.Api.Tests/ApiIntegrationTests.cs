@@ -100,6 +100,20 @@ public sealed class ApiIntegrationTests : IClassFixture<TestDatabase>, IAsyncLif
     }
 
     [IntegrationFact]
+    public async Task The_openapi_document_is_generated_for_every_route()
+    {
+        using var client = _factory!.CreateClient();
+
+        var response = await client.GetAsync("/docs/v1/openapi.json");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var document = await JsonAsync(response);
+        var paths = document.GetProperty("paths").EnumerateObject().Select(p => p.Name).ToList();
+        paths.Should().Contain("/api/stocks").And.Contain("/api/replenishment-requests");
+        document.GetProperty("components").GetProperty("securitySchemes").TryGetProperty("Bearer", out _).Should().BeTrue();
+    }
+
+    [IntegrationFact]
     public async Task Manager_stock_lifecycle_with_movements_and_conflicts()
     {
         var tenant = Guid.NewGuid();
