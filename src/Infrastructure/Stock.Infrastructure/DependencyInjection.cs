@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 using Stock.Application.Stocks;
 using Stock.Domain.Repositories;
 using Stock.Infrastructure.Clients;
@@ -15,7 +16,10 @@ public static class DependencyInjection
         var connectionString = configuration.GetConnectionString("StockDb")
             ?? throw new InvalidOperationException("ConnectionStrings__StockDb is required.");
 
-        services.AddDbContext<StockDbContext>(o => o.UseNpgsql(connectionString));
+        // Npgsql 10 probes libgssapi (Kerberos) on the first connection; only password authentication
+        // is used here and the Alpine image has no GSS library, so the probe only logs a loader error.
+        var npgsql = new NpgsqlConnectionStringBuilder(connectionString) { GssEncryptionMode = GssEncryptionMode.Disable };
+        services.AddDbContext<StockDbContext>(o => o.UseNpgsql(npgsql.ConnectionString));
         services.AddScoped<IStockItemRepository, StockItemRepository>();
         services.AddScoped<IReplenishmentRequestRepository, ReplenishmentRequestRepository>();
         services.AddScoped<IOrderConsumptionRepository, OrderConsumptionRepository>();
